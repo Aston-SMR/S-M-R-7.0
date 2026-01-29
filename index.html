@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>SMR Pro Strategy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#020617">
+
+<style>
+body{
+  margin:0;
+  font-family: system-ui, Arial;
+  background:linear-gradient(180deg,#000,#0f172a);
+  color:#fff;
+}
+h1{text-align:center;padding:12px;}
+
+.panel{
+  background:rgba(30,30,40,0.9);
+  margin:12px;
+  padding:14px;
+  border-radius:16px;
+  box-shadow:0 6px 15px rgba(0,0,0,0.6);
+}
+.row{display:flex;justify-content:space-between;gap:12px;}
+.area{width:48%;}
+.title{text-align:center;margin-bottom:8px;font-weight:600;}
+.cards{display:flex;justify-content:space-between;}
+
+.slot{
+  width:30%;
+  height:80px;
+  background:linear-gradient(180deg,#2a2a3a,#1a1a2a);
+  border-radius:14px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-size:24px;
+  border:2px solid transparent;
+}
+.slot.active{
+  border:2px solid #00ff99;
+  box-shadow:0 0 12px #00ff99;
+}
+
+.smrLine{
+  margin:6px 0;
+  padding:6px;
+  background:#111827;
+  border-radius:10px;
+}
+
+.resultBtns{
+  display:flex;
+  justify-content:space-around;
+}
+.resultBtns button{
+  padding:12px 20px;
+  border-radius:14px;
+  border:none;
+  font-size:16px;
+  color:white;
+}
+.playerBtn{background:#2563eb;}
+.bankerBtn{background:#dc2626;}
+.tieBtn{background:#4b5563;}
+
+.keyboard{
+  position:fixed;
+  bottom:0;left:0;right:0;
+  background:linear-gradient(180deg,#020617,#020617cc);
+  padding:12px;
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:10px;
+  z-index:999;
+}
+.key{
+  background:#1f2937;
+  padding:14px;
+  border-radius:14px;
+  text-align:center;
+  font-size:18px;
+}
+.key.red{background:#7f1d1d;}
+
+.history{
+  max-height:30vh;
+  overflow-y:auto;
+}
+.historyRow{
+  background:#111827;
+  padding:10px;
+  margin:8px 0;
+  border-radius:12px;
+  font-size:14px;
+}
+
+.green{color:#22c55e;}
+.red{color:#ef4444;}
+
+.main{padding-bottom:300px;}
+
+.clearBtn{
+  background:#7f1d1d;
+  color:white;
+  border:none;
+  padding:8px 14px;
+  border-radius:10px;
+}
+</style>
+</head>
+
+<body>
+<div class="main">
+
+<h1>SMR Pro Strategy</h1>
+
+<div class="panel">
+<div class="row">
+  <div class="area">
+    <div class="title">閒 PLAYER</div>
+    <div class="cards" id="playerSlots"></div>
+  </div>
+  <div class="area">
+    <div class="title">莊 BANKER</div>
+    <div class="cards" id="bankerSlots"></div>
+  </div>
+</div>
+</div>
+
+<div class="panel">
+<b>建議 (S / M / R)</b>
+<div class="smrLine" id="sText"></div>
+<div class="smrLine" id="mText"></div>
+<div class="smrLine" id="rText"></div>
+</div>
+
+<div class="panel">
+<div>實際結果</div>
+<div class="resultBtns">
+<button class="playerBtn" onclick="setResult('閒')">開閒</button>
+<button class="bankerBtn" onclick="setResult('莊')">開莊</button>
+<button class="tieBtn" onclick="setResult('和')">和</button>
+</div>
+</div>
+
+<div class="panel">
+<b>歷史紀錄</b>
+<button class="clearBtn" onclick="clearHistory()">🗑 清除紀錄</button>
+<div class="history" id="history"></div>
+</div>
+
+</div>
+
+<div class="keyboard">
+<div class="key" onclick="press('A')">A</div>
+<div class="key" onclick="press('2')">2</div>
+<div class="key" onclick="press('3')">3</div>
+<div class="key" onclick="press('4')">4</div>
+<div class="key" onclick="press('5')">5</div>
+<div class="key" onclick="press('6')">6</div>
+<div class="key" onclick="press('7')">7</div>
+<div class="key" onclick="press('8')">8</div>
+<div class="key" onclick="press('9')">9</div>
+<div class="key" onclick="press('10')">10</div>
+<div class="key" onclick="press('J')">J</div>
+<div class="key" onclick="press('Q')">Q</div>
+<div class="key" onclick="press('K')">K</div>
+<div class="key red" onclick="press('不補')">不補</div>
+</div>
+
+<script>
+let slots=["","","","","",""];
+let activeIndex=0;
+let history=[];
+const STORAGE_KEY="SMR_HISTORY_V2";
+
+/* PWA */
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js');
+}
+
+/* localStorage */
+function loadHistory(){
+  const data=localStorage.getItem(STORAGE_KEY);
+  if(data){ history=JSON.parse(data); }
+}
+function saveHistory(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+}
+
+/* UI */
+function renderSlots(){
+  const p=document.getElementById("playerSlots");
+  const b=document.getElementById("bankerSlots");
+  p.innerHTML=""; b.innerHTML="";
+  for(let i=0;i<6;i++){
+    let d=document.createElement("div");
+    d.className="slot"+(activeIndex==i?" active":"");
+    d.textContent=slots[i]||"";
+    d.onclick=()=>selectSlot(i);
+    if(i==0||i==1||i==4) p.appendChild(d);
+    else b.appendChild(d);
+  }
+  calcSMR();
+}
+function selectSlot(i){ activeIndex=i; renderSlots(); }
+
+function press(v){
+  slots[activeIndex]=v;
+  if(activeIndex<5) activeIndex++;
+  renderSlots();
+}
+
+function cardValue(c){
+  if(!c) return 0;
+  if(c=="A") return 1;
+  if(["10","J","Q","K"].includes(c)) return 0;
+  return parseInt(c);
+}
+
+/* SMR */
+function calcSMR(){
+  let all=slots.filter(x=>x);
+
+  let score=0;
+  all.forEach(c=>{
+    if(c=="8") score+=4;
+    if(c=="9"||c=="A") score+=3;
+    if(c=="2"||c=="3") score+=2;
+    if(c=="4"||c=="5") score+=1;
+  });
+  let sRec=score>5?"閒":"莊";
+  sText.textContent=`S：${score} 分 → ${sRec}`;
+
+  let gong=all.filter(c=>["10","J","Q","K"].includes(c)).length;
+  let diff=(slots[0]?cardValue(slots[0]):0)+(slots[1]?cardValue(slots[1]):0)+(slots[4]?cardValue(slots[4]):0)
+          -((slots[2]?cardValue(slots[2]):0)+(slots[3]?cardValue(slots[3]):0)+(slots[5]?cardValue(slots[5]):0));
+  let sign=(gong%2==0?1:-1)*(diff>=0?1:-1);
+  let mRec=sign>0?"閒":"莊";
+  mText.textContent=`M：公牌${gong} 張｜點差 ${diff} → ${mRec}`;
+
+  let sum=(slots[0]?cardValue(slots[0]):0)+(slots[1]?cardValue(slots[1]):0)+(slots[4]?cardValue(slots[4]):0)
+         +(slots[2]?cardValue(slots[2]):0)+(slots[3]?cardValue(slots[3]):0)+(slots[5]?cardValue(slots[5]):0);
+  let base=sum>=10?"莊":"閒";
+  let totalCards=all.length;
+  let hasPublic=all.some(c=>["10","J","Q","K"].includes(c));
+  let flip=(totalCards==4 && !hasPublic) || totalCards>=5;
+  let rRec=flip?(base=="閒"?"莊":"閒"):base;
+  rText.textContent=`R：尾數和 ${sum}｜翻邊 ${flip?"是":"否"} → ${rRec}`;
+
+  return {sRec,mRec,rRec};
+}
+
+/* Result */
+function setResult(r){
+  let {sRec,mRec,rRec}=calcSMR();
+  history.unshift({
+    slots:[...slots],
+    r,
+    s:(sRec==r),
+    m:(mRec==r),
+    rr:(rRec==r)
+  });
+  saveHistory();
+  renderHistory();
+  slots=["","","","","",""];
+  activeIndex=0;
+  renderSlots();
+}
+
+/* History */
+function renderHistory(){
+  const h=document.getElementById("history");
+  h.innerHTML="";
+  history.forEach((x,i)=>{
+    let div=document.createElement("div");
+    div.className="historyRow";
+    div.innerHTML=
+`#${history.length-i}
+閒:${x.slots[0]} ${x.slots[1]} ${x.slots[4]}
+莊:${x.slots[2]} ${x.slots[3]} ${x.slots[5]}
+結果:${x.r}<br>
+S:${x.s?'<span class="green">準</span>':'<span class="red">失敗</span>'}
+M:${x.m?'<span class="green">準</span>':'<span class="red">失敗</span>'}
+R:${x.rr?'<span class="green">準</span>':'<span class="red">失敗</span>'}`;
+    h.appendChild(div);
+  });
+}
+
+/* Clear */
+function clearHistory(){
+  if(confirm("確定要清除所有歷史紀錄嗎？")){
+    history=[];
+    saveHistory();
+    renderHistory();
+  }
+}
+
+/* Init */
+loadHistory();
+renderSlots();
+renderHistory();
+</script>
+</body>
+</html>
